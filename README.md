@@ -79,7 +79,7 @@ terraform {
   required_providers {
     algosec = {
       source  = "Scriptception/algosec"
-      version = "= 0.3.0"
+      version = "= 0.3.1"
     }
   }
 }
@@ -102,7 +102,7 @@ operation. Login and all administration writes are never replayed automatically.
 
 ## Local build and use
 
-Install v0.3.0 with the configuration above and `terraform init`.
+Once v0.3.1 is published, install it with the configuration above and `terraform init`. Until then use the published v0.3.0 pin.
 For offline installation, use the [ZIP mirror instructions](docs/user-testing.md).
 For local development, build with a CLI override:
 

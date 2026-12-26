@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.1-dev (unreleased)
+## 0.3.1
+
+- Update Go to 1.26.12 and networking dependencies to address reachable vulnerabilities.
 
 - Stop `algosec_url_category` destroy and replacement before DELETE if the
   category's URL/IP membership has changed since the last refresh. Terraform

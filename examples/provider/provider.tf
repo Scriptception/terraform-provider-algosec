@@ -3,7 +3,7 @@ terraform {
   required_providers {
     algosec = {
       source  = "Scriptception/algosec"
-      version = "= 0.3.0"
+      version = "= 0.3.1"
     }
   }
 }
