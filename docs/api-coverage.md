@@ -1,9 +1,11 @@
 # API coverage: ASMS A32.60 base and experimental A33.20 additions
 
-## Unreleased development candidate 0.3.0-dev
+## Unreleased development candidate 0.3.1-dev
 
-The working candidate exposes **12 resources, 12 data sources and 53 selected
-method/route operations**. It adds AppViz SaaS whole-role ownership with explicit
+The candidate adds a [pre-delete membership check](#category-acknowledgement-limitations)
+for Panorama URL categories. It keeps the [published v0.3.0](release-0.3.0-verification.md)
+surface of **12 resources, 12 data sources and 53 selected method/route operations**.
+Version 0.3.0 added AppViz SaaS whole-role ownership with explicit
 destructive ownership acknowledgement, A33.30 EA ALGOSEC tags and A33.20 singleton
 URL/IP assignments, A33.30 [FireFlow direct bindings](fireflow-binding-contract.md),
 and experimental rolling ACE configuration. See [role](appviz-role-contract.md),
@@ -194,6 +196,15 @@ and `EnableGlobalCustomization` do not establish `enableGlobalTrustTraffic` drif
 Group create records Terraform ownership only after a successful POST response with a validated positive acknowledgment, before inventory readback. Unconfirmed creates (HTTP or transport errors, malformed or unsuccessful acknowledgments) leave no managed state and do not adopt a visible group. If the POST outcome is ambiguous, inspect the remote group and verify ownership before importing or retrying. An acknowledged create retains recoverable identity if readback fails; successful readback still verifies exact membership. Existing-owned update/delete partial-state recovery is unchanged.
 
 ## Category acknowledgement limitations
+
+The A32.60 [DELETE contract](https://techdocs.algosec.com/en/asms/a32.60/asms-help/content/api-guide/url-categories_delete.htm)
+identifies categories by name alone. Before destroy or replacement, the provider
+compares the [current inventory](https://techdocs.algosec.com/en/asms/a32.60/asms-help/content/api-guide/url-categories_get.htm)
+with the prior state supplied by Terraform. URL keys and IP spellings must match
+exactly. IP order is irrelevant. A mismatch stops the write and leaves the prior
+state intact. Verify ownership and review a fresh plan before retrying. A refresh
+can incorporate external changes into a new plan. The check cannot detect a
+same-name replacement with identical contents or changes between GET and DELETE.
 
 Create requires the documented categories map with the exact requested name and
 URL/IP membership before recording ownership. A subsequent same-name GET cannot

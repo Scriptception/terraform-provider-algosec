@@ -294,7 +294,21 @@ func TestCancellationWaitingForLogin(t *testing.T) {
 func TestMutationResponseErrors(t *testing.T) {
 	for _, body := range []string{" \n\t{\"status\":false}", " \r\n{\"error\":\"synthetic failure\"}", "", " \t", "null", "{", "not JSON", `{"status":false,"httpStatus":200}`} {
 		t.Run(fmt.Sprintf("%q", body), func(t *testing.T) {
-			c := fixture(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) })
+			var reads atomic.Int32
+			c := fixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" {
+					// Only the delete preflight may read. A failed acknowledgement
+					// must stop before readback, even if the target is now absent.
+					if reads.Add(1) > 1 {
+						t.Error("unexpected readback after an unsuccessful response")
+						fmt.Fprint(w, `{"categories":{}}`)
+						return
+					}
+					fmt.Fprint(w, `{"categories":{"test":{"urls":{}}}}`)
+					return
+				}
+				fmt.Fprint(w, body)
+			})
 			for _, call := range []func() error{
 				func() error {
 					return c.CreateCategory(context.Background(), "test", Category{URLs: map[string][]string{}})
@@ -302,7 +316,9 @@ func TestMutationResponseErrors(t *testing.T) {
 				func() error {
 					return c.RenameCategory(context.Background(), "test", "new", Category{URLs: map[string][]string{}})
 				},
-				func() error { return c.DeleteCategory(context.Background(), "test") },
+				func() error {
+					return c.DeleteCategory(context.Background(), "test", Category{URLs: map[string][]string{}})
+				},
 			} {
 				if err := call(); err == nil {
 					t.Fatal("mutation accepted unsuccessful response")
