@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 )
@@ -91,7 +92,7 @@ func (c *Client) CreateCategory(ctx context.Context, name string, v Category) er
 		return err
 	}
 	got, ok := all[name]
-	if !ok || !categoryMembershipEqual(got, v) {
+	if !ok || !got.SameMembership(v) {
 		return ErrContract
 	}
 	return nil
@@ -115,15 +116,32 @@ func (c *Client) RenameCategory(ctx context.Context, oldName, newName string, ex
 	if _, ok := all[oldName]; ok {
 		return ErrContract
 	}
-	if got, ok := all[newName]; !ok || !categoryMembershipEqual(got, expected) {
+	if got, ok := all[newName]; !ok || !got.SameMembership(expected) {
 		return ErrContract
 	}
 	return nil
 }
-func (c *Client) DeleteCategory(ctx context.Context, name string) error {
+
+// DeleteCategory checks the saved membership immediately before the name-only
+// DELETE. The API has no documented conditional write, so this is not atomic.
+func (c *Client) DeleteCategory(ctx context.Context, name string, prior Category) error {
 	if _, err := Segment(name); err != nil {
 		return err
 	}
+	if err := ValidateURLs(prior.URLs); err != nil {
+		return err
+	}
+	current, err := c.Category(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !current.SameMembership(prior) {
+		return errors.New("category URL/IP membership changed since refresh. No deletion was attempted. Verify ownership and review a fresh plan before retrying")
+	}
+
 	// Select the response table's post-deletion categories map, shared with GET.
 	// The contradictory nested example is not an alternate contract or retry path.
 	var out Categories
@@ -137,10 +155,18 @@ func (c *Client) DeleteCategory(ctx context.Context, name string) error {
 	if _, ok := all[name]; ok {
 		return ErrContract
 	}
-	return nil
+	_, err = c.Category(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot verify absence after acknowledged category deletion: %w", err)
+	}
+	return errors.New("category still present after acknowledged deletion")
 }
 
-func categoryMembershipEqual(a, b Category) bool {
+// SameMembership compares validated URL keys literally and IPs as unordered sets.
+func (a Category) SameMembership(b Category) bool {
 	if len(a.URLs) != len(b.URLs) {
 		return false
 	}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Update Go to 1.26.12 and networking dependencies to address reachable vulnerabilities.
+
+- Stop `algosec_url_category` destroy and replacement before DELETE if the
+  category's URL/IP membership has changed since the last refresh. Terraform
+  keeps the prior state for review. IP ordering alone does not block deletion.
+
 ## 0.3.0
 
 - Close reviewed Jira mixed-unknown payload, FireFlow Unicode acknowledgement and ACE method-binding validation gaps.

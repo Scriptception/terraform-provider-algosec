@@ -13,8 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"reflect"
-	"sort"
 )
 
 type urlCategoryResource struct{ c *client.Client }
@@ -77,25 +75,6 @@ func categoryTo(ctx context.Context, m *categoryModel, v client.Category, d *dia
 	d.Append(diags...)
 	m.URLs = value
 	m.ID = m.Name
-}
-func sameURLs(a, b client.Category) bool {
-	if len(a.URLs) != len(b.URLs) {
-		return false
-	}
-	for k, x := range a.URLs {
-		y, ok := b.URLs[k]
-		if !ok {
-			return false
-		}
-		x = append([]string{}, x...)
-		y = append([]string{}, y...)
-		sort.Strings(x)
-		sort.Strings(y)
-		if !reflect.DeepEqual(x, y) {
-			return false
-		}
-	}
-	return true
 }
 func (r *urlCategoryResource) ValidateConfig(ctx context.Context, q resource.ValidateConfigRequest, s *resource.ValidateConfigResponse) {
 	var m categoryModel
@@ -178,7 +157,7 @@ func (r *urlCategoryResource) Create(ctx context.Context, q resource.CreateReque
 	}
 	categoryTo(ctx, &m, live, &s.Diagnostics)
 	s.Diagnostics.Append(s.State.Set(ctx, &m)...)
-	if !sameURLs(v, live) {
+	if !v.SameMembership(live) {
 		s.Diagnostics.AddError("Category read-back mismatch", "Appliance URL/IP values differ from the requested values; state contains the observed object.")
 	}
 }
@@ -216,7 +195,7 @@ func (r *urlCategoryResource) Update(ctx context.Context, q resource.UpdateReque
 	if !ok {
 		return
 	}
-	if !sameURLs(previous, desired) {
+	if !previous.SameMembership(desired) {
 		s.Diagnostics.AddError("Replacement required", "URL/IP changes require category replacement.")
 		return
 	}
@@ -225,7 +204,7 @@ func (r *urlCategoryResource) Update(ctx context.Context, q resource.UpdateReque
 		s.Diagnostics.AddError("Cannot check category", err.Error())
 		return
 	}
-	if !sameURLs(current, previous) {
+	if !current.SameMembership(previous) {
 		s.Diagnostics.AddError("Concurrent category change", "Refresh and plan again before renaming this category.")
 		return
 	}
@@ -253,7 +232,7 @@ func (r *urlCategoryResource) Update(ctx context.Context, q resource.UpdateReque
 	}
 	categoryTo(ctx, &m, live, &s.Diagnostics)
 	s.Diagnostics.Append(s.State.Set(ctx, &m)...)
-	if !sameURLs(desired, live) {
+	if !desired.SameMembership(live) {
 		s.Diagnostics.AddError("Category read-back mismatch", "Appliance URL/IP values differ from the requested values.")
 	}
 	if old.ID.ValueString() != m.ID.ValueString() {
@@ -268,20 +247,16 @@ func (r *urlCategoryResource) Delete(ctx context.Context, q resource.DeleteReque
 	if s.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.c.Category(ctx, m.ID.ValueString())
-	if errors.Is(err, client.ErrNotFound) {
+	if m.URLs.IsNull() || m.URLs.IsUnknown() {
+		s.Diagnostics.AddError("Incomplete category state", "Refresh the category and verify its URL/IP membership before deleting it.")
 		return
 	}
-	if err != nil {
-		s.Diagnostics.AddError("Cannot check category", err.Error())
+	prior, ok := categoryFrom(ctx, m, &s.Diagnostics)
+	if !ok {
 		return
 	}
-	if err = r.c.DeleteCategory(ctx, m.ID.ValueString()); err != nil {
+	if err := r.c.DeleteCategory(ctx, m.ID.ValueString(), prior); err != nil {
 		s.Diagnostics.AddError("Cannot delete category", err.Error())
-		return
-	}
-	if _, err = r.c.Category(ctx, m.ID.ValueString()); !errors.Is(err, client.ErrNotFound) {
-		s.Diagnostics.AddError("Deletion not confirmed", "Category remains present or its absence could not be verified; state is retained.")
 	}
 }
 func (r *urlCategoryResource) ImportState(ctx context.Context, q resource.ImportStateRequest, s *resource.ImportStateResponse) {
